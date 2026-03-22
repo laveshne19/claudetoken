@@ -603,6 +603,7 @@ def semantic_search_nodes(
     kind: str | None = None,
     limit: int = 20,
     repo_root: str | None = None,
+    model: str | None = None,
 ) -> dict[str, Any]:
     """Search for nodes by name, keyword, or semantic similarity.
 
@@ -615,6 +616,9 @@ def semantic_search_nodes(
         kind: Optional filter by node kind (File, Class, Function, Type, Test).
         limit: Maximum results to return (default: 20).
         repo_root: Repository root path. Auto-detected if omitted.
+        model: Embedding model to use for query vectors. Must match the model
+               used during embed_graph. Falls back to CRG_EMBEDDING_MODEL env
+               var, then to all-MiniLM-L6-v2.
 
     Returns:
         Ranked list of matching nodes.
@@ -622,7 +626,7 @@ def semantic_search_nodes(
     store, root = _get_store(repo_root)
     try:
         db_path = get_db_path(root)
-        emb_store = EmbeddingStore(db_path)
+        emb_store = EmbeddingStore(db_path, model=model)
         search_mode = "keyword"
 
         try:
@@ -742,23 +746,31 @@ def list_graph_stats(repo_root: str | None = None) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def embed_graph(repo_root: str | None = None) -> dict[str, Any]:
+def embed_graph(
+    repo_root: str | None = None,
+    model: str | None = None,
+) -> dict[str, Any]:
     """Compute vector embeddings for all graph nodes to enable semantic search.
 
     Requires: `pip install code-review-graph[embeddings]`
-    Uses the all-MiniLM-L6-v2 model (fast, 384-dim).
 
     Only embeds nodes that don't already have up-to-date embeddings.
+    Changing the model will re-embed all nodes automatically.
 
     Args:
         repo_root: Repository root path. Auto-detected if omitted.
+        model: Embedding model to use. Any sentence-transformers compatible
+               model name (HuggingFace ID or local path). Falls back to
+               CRG_EMBEDDING_MODEL env var, then to all-MiniLM-L6-v2.
+               Examples: "all-MiniLM-L6-v2", "BAAI/bge-small-en-v1.5",
+               "intfloat/multilingual-e5-small".
 
     Returns:
         Number of nodes embedded and total embedding count.
     """
     store, root = _get_store(repo_root)
     db_path = get_db_path(root)
-    emb_store = EmbeddingStore(db_path)
+    emb_store = EmbeddingStore(db_path, model=model)
     try:
         if not emb_store.available:
             return {
